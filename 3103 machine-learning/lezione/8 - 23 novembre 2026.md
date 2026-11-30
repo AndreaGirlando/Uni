@@ -1,1 +1,0 @@
-Seminario sul data/AI law fatto da Giuseppe Fragola
