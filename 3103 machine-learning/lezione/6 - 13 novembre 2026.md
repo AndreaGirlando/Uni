@@ -67,7 +67,7 @@ Con una o più risposte quantitative si sommano gli errori quadratici delle comp
 Fissata l'architettura, l'obiettivo dell'addestramento è trovare i parametri che minimizzano il costo: $$\widehat\Theta=\operatorname*{arg\,min}_{\Theta}J(\Theta)$$
 I pesi vengono inizializzati con piccoli valori casuali, per esempio nell'intervallo $[-\varepsilon,\varepsilon]$. Se neuroni dello stesso strato partissero con gli stessi parametri e ricevessero gli stessi gradienti, continuerebbero a produrre la stessa trasformazione. L'inizializzazione casuale serve a *rompere la simmetria* e permette a neuroni diversi di apprendere feature diverse.
 
-Nella *propagazione in avanti* (*forward pass*) si calcolano pre-attivazioni e attivazioni dall'ingresso all'uscita. La perdita confronta l'uscita con il valore reale, ma il dataset non fornisce un valore desiderato per ciascun neurone nascosto. Per aggiornare un peso interno bisogna quindi risalire dalla perdita ai calcoli che l'hanno determinata. La *backpropagation* applica la regola della catena al grafo delle operazioni della rete.
+Nella *propagazione in avanti* (*forward pass*) si calcolano pre-attivazioni e attivazioni dall'ingresso all'uscita. La perdita confronta l'uscita con il valore reale, ma il dataset non fornisce un valore desiderato per ciascun neurone nascosto. Per aggiornare un peso interno bisogna quindi risalire dalla perdita ai calcoli che l'hanno determinata. Nel *grafo computazionale* i nodi rappresentano gli ingressi e le operazioni, mentre le frecce indicano quali valori vengono usati in ogni calcolo. La *backpropagation* percorre il grafo in senso inverso e applica la regola della catena.
 
 ##### Gradiente dell'ultimo strato
 Per un singolo esempio indichiamo con $\mathcal L$ la perdita e con $\boldsymbol\delta^{(\ell)}=\partial\mathcal L/\partial\mathbf z^{(\ell)}$ il gradiente rispetto alle pre-attivazioni dello strato $\ell$. Con softmax ed entropia incrociata possiamo scrivere la perdita come: $$\mathcal L=-\sum_{c=1}^K y_c z_c^{(L)}+\log\!\left(\sum_{k=1}^K e^{z_k^{(L)}}\right)$$
@@ -119,8 +119,10 @@ Per un dato nodo $H_m$ è lo stesso per tutti gli split candidati. Massimizzare 
 
 Per un attributo discreto si possono formare direttamente i gruppi corrispondenti ai diversi valori. Per un attributo numerico si ordinano i valori osservati nel nodo e si provano soglie intermedie tra valori distinti consecutivi. Non serve provare tutte le soglie reali: due soglie tra gli stessi valori consecutivi producono la stessa divisione degli esempi di addestramento.
 
+Il guadagno di informazione può favorire gli attributi con molti valori distinti. Se ogni esempio avesse un identificativo diverso, uno split su quell'attributo produrrebbe un figlio puro per ogni esempio e annullerebbe l'entropia. I rami memorizzerebbero i dati di addestramento e non aiuterebbero a classificare un nuovo identificativo. Nella scelta dello split possiamo quindi tenere conto anche del numero di rami ottenuti.
+
 ##### Costruzione ricorsiva
-L'apprendimento è *greedy*: in ciascun nodo si sceglie la miglior divisione per gli esempi che lo raggiungono, senza cercare contemporaneamente tutte le possibili strutture dell'albero. Una scelta ottima nel singolo nodo non garantisce l'albero globalmente più piccolo.
+L'apprendimento è *greedy*: in ciascun nodo si sceglie la miglior divisione per gli esempi che lo raggiungono, senza cercare contemporaneamente tutte le possibili strutture dell'albero. Una scelta ottima nel singolo nodo non garantisce l'albero globalmente più piccolo. Possiamo fermarci quando l'impurità è già sufficientemente bassa, cioè quando $H_m<\theta_I$ per una soglia $\theta_I$ fissata.
 ```text
 GeneraAlbero(S):
     se S è puro o soddisfa un criterio di arresto:
@@ -166,6 +168,9 @@ Indichiamo con $E_m=E_m(g_m)$ l'errore ottenuto usando questa media. Con l'indic
 Uno split divide $S_m$ nei gruppi $S_{mj}$. Ogni figlio $j$ usa la propria media $g_{mj}=\frac1{N_{mj}}\sum_{i\in S_{mj}}y^{(i)}$. L'errore dopo lo split si calcola confrontando ogni risposta con la media del *figlio in cui cade*: $$E'_m(s)=\frac1{N_m}\sum_{j=1}^B\sum_{i\in S_{mj}}(y^{(i)}-g_{mj})^2=\sum_{j=1}^B\frac{N_{mj}}{N_m}E_{mj}$$
 Si sceglie l'attributo, e la soglia se l'attributo è numerico, che minimizza $E'_m(s)$ o, equivalentemente, massimizza la riduzione $E_m-E'_m(s)$. La procedura è la stessa della classificazione, ma si sostituisce l'entropia con l'errore quadratico e si memorizza una stima numerica anziché una distribuzione di classi.
 
+Se vogliamo limitare l'errore peggiore sui dati osservati, possiamo confrontare gli split usando il massimo scarto assoluto: $$\max_{1\leq j\leq B}\max_{i\in S_{mj}}\lvert y^{(i)}-g_{mj}\rvert$$
+In questo caso scegliamo la divisione che rende più piccolo questo massimo.
+
 Se l'errore del nodo è inferiore a una soglia $\theta_r$, si può arrestare la crescita e memorizzare $g_m$ nella foglia. Con una sola feature, assegnare una media a ogni foglia produce una funzione *a gradini*: la previsione è costante dentro ogni intervallo e può cambiare al passaggio da un intervallo al successivo. Per esempio, con $\theta_r=0.5$ si ottiene un albero con tre regioni: $x<1.36$ con previsione $1.37$, $1.36\le x<3.16$ con previsione $-1.35$, e $x\ge3.16$ con previsione $1.86$. Riducendo $\theta_r$ a $0.2$ e poi a $0.05$, più nodi superano la soglia d'errore e vengono divisi. La funzione segue più da vicino gli esempi di addestramento, ma aumenta il rischio di adattarsi al rumore.
 Una foglia può anche contenere un *modello locale*, per esempio una regressione lineare $g_m(\mathbf x)=\mathbf w_m^\top\mathbf x+b_m$, stimata sugli esempi che la raggiungono. In questo caso la previsione può variare anche all'interno della stessa regione.
 
@@ -204,9 +209,11 @@ Per un problema binario, la procedura di *sequential covering* è:
 4. Ripetere sugli esempi rimasti finché i positivi sono coperti o non si ottengono altre regole utili. Gli esempi a cui non si applica alcuna regola vengono classificati come negativi.
 
 ##### RIPPER
-*RIPPER* (*Repeated Incremental Pruning to Produce Error Reduction*) applica la copertura sequenziale e poi ottimizza l'insieme delle regole. Nel far crescere una regola $R$, valuta l'aggiunta di una condizione confrontando la quota di positivi coperti prima e dopo. Se $R'$ è la regola candidata, $N,N'$ sono le rispettive coperture, $N_+,N'_+$ i positivi coperti e $s$ il numero di positivi che rimangono coperti dopo l'aggiunta, il guadagno è: $$\operatorname{Gain}(R',R)=s\left[\log_2\!\left(\frac{N'_+}{N'}\right)-\log_2\!\left(\frac{N_+}{N}\right)\right]$$
+*RIPPER* (*Repeated Incremental Pruning to Produce Error Reduction*) applica la copertura sequenziale e poi ottimizza l'insieme delle regole. Gli esempi ancora da trattare vengono divisi in un *growing set*, usato per aggiungere condizioni, e un *pruning set*, usato per valutare quali condizioni togliere. Nel far crescere una regola $R$, valuta l'aggiunta di una condizione confrontando la quota di positivi coperti prima e dopo. Se $R'$ è la regola candidata, $N,N'$ sono le rispettive coperture, $N_+,N'_+$ i positivi coperti e $s$ il numero di positivi che rimangono coperti dopo l'aggiunta, il guadagno è: $$\operatorname{Gain}(R',R)=s\left[\log_2\!\left(\frac{N'_+}{N'}\right)-\log_2\!\left(\frac{N_+}{N}\right)\right]$$
 Una condizione è utile se concentra i positivi tra gli esempi coperti senza perderne troppi. Dopo la crescita, RIPPER valuta la rimozione delle condizioni in ordine inverso. Sul set di potatura, se la regola copre $p$ positivi e $q$ negativi, la misura usata per confrontare le versioni della regola è: $$\operatorname{rvm}(R)=\frac{p-q}{p+q}$$
-Per valutare l'intero insieme di regole si usa la *lunghezza di descrizione*: il costo di descrivere le regole più quello di descrivere gli esempi non spiegati dalle regole. RIPPER arresta l'aggiunta di regole quando la lunghezza supera di oltre 64 bit il miglior valore incontrato. Nella potatura dell'insieme, esamina le regole in ordine inverso ed elimina quelle la cui rimozione riduce la lunghezza. Nei passaggi di ottimizzazione confronta poi ogni regola con due alternative: una costruita da zero (*sostituzione*) e una ottenuta sviluppando e potando la regola esistente (*revisione*). Mantiene la soluzione con la lunghezza di descrizione minore.
+Per valutare l'intero insieme di regole si usa la *lunghezza di descrizione*: il costo di descrivere le regole più quello di descrivere gli esempi non spiegati dalle regole. RIPPER arresta l'aggiunta di regole quando la lunghezza supera di oltre 64 bit il miglior valore incontrato. Nella potatura dell'insieme, esamina le regole in ordine inverso ed elimina quelle la cui rimozione riduce la lunghezza. Nei passaggi di ottimizzazione confronta poi ogni regola con due alternative: una costruita da zero (*sostituzione*) e una ottenuta sviluppando e potando la regola esistente (*revisione*). Mantiene la soluzione con la lunghezza di descrizione minore. L'ottimizzazione dell'insieme può essere ripetuta per $k$ passaggi.
+
+Nel caso multiclasse, RIPPER ordina le classi per frequenza crescente. Per la classe meno frequente, considera positivi gli esempi di quella classe e negativi quelli delle classi rimanenti. Apprese le sue regole, rimuove gli esempi di quella classe e ripete il procedimento per la successiva. In previsione le regole vengono provate nello stesso ordine. Se nessuna regola si applica, viene assegnata la classe più frequente.
 
 #### Alberi multivariati
 Un nodo *multivariato* può combinare più attributi nello stesso test. Con feature numeriche, un test lineare binario ha la forma: $$\mathbf w_m^\top\mathbf x+w_{m0}>0$$
@@ -238,19 +245,36 @@ Il numero di test provati per nodo controlla il grado di randomizzazione. Con un
 Consideriamo punti di quattro classi, viola, blu, rossa e verde, descritti dalle coordinate $\mathbf v=(x,y)^\top$. Una funzione candidata è $f(\mathbf v)=ax+by$; il confine dello split è la retta: $$ax+by=\tau$$
 I coefficienti $a,b$ determinano l'orientamento della retta e la soglia $\tau$ ne determina la posizione. Alla radice si generano più rette casuali e si conserva quella che riduce di più l'entropia delle classi. Nei due figli si cercano nuove rette, ciascuna valutata solo sui punti della propria regione. Il primo taglio non deve separare tutte e quattro le classi: può distinguere due gruppi di colori, lasciando agli split successivi il compito di separarli ulteriormente.
 
+![[3103 ML - 13 novembre 2026 - alberi randomizzati.png|center|400]]
+*La retta rossa è lo split scelto alla radice. Le rette tratteggiate sono candidate per il figlio di sinistra.*
+
 #### Random forest
 Una *random forest* è un insieme di $T$ alberi le cui previsioni vengono aggregate. La randomizzazione fa sì che gli alberi non ripetano tutti le stesse decisioni: differenze nei campioni di addestramento e nelle feature candidate riducono la correlazione tra gli alberi. La media è più utile quando gli errori dei singoli modelli non si ripetono sistematicamente sugli stessi esempi.
 
 Per addestrare la foresta:
-1. Si associa a ogni albero $t$ un campione di addestramento $D_t$. I campioni possono sovrapporsi; si può variare anche l'insieme delle feature candidate.
+1. Si associa a ogni albero $t$ un campione di addestramento $D_t$. I campioni possono essere estratti a caso oppure scelti a mano e possono sovrapporsi. Si può variare anche l'insieme delle feature candidate.
 2. Si addestra ciascun albero sul proprio campione, usando la procedura ricorsiva di scelta degli split. Gli alberi possono essere costruiti in parallelo.
 3. Per classificare un nuovo vettore $\mathbf v$, lo si fa passare in tutti gli alberi. Ciascun albero restituisce la distribuzione $P_t(c\mid\mathbf v)$ memorizzata nella foglia raggiunta.
+
+Lavorare su sottoinsiemi più piccoli può ridurre la memoria e il tempo richiesti per addestrare ciascun albero.
 
 La distribuzione finale si ottiene facendo la media delle probabilità *classe per classe*: $$\widehat P(c\mid\mathbf v)=\frac1T\sum_{t=1}^T P_t(c\mid\mathbf v),\qquad \widehat c=\operatorname*{arg\,max}_c\widehat P(c\mid\mathbf v)$$
 In questo modo una foglia quasi pura e una foglia con classi quasi bilanciate non contribuiscono allo stesso modo alla scelta della classe, anche se hanno la stessa classe maggioritaria. In regressione ciascun albero fornisce una stima numerica e la foresta restituisce la media delle stime: $$\widehat y(\mathbf v)=\frac1T\sum_{t=1}^T\widehat y_t(\mathbf v)$$
 
 #### Random ferns
 Una *random fern* usa un numero fisso di test binari. Rispetto a un albero, in cui la risposta a un test determina quale test verrà eseguito dopo, in una fern si applica lo stesso insieme di test a ogni esempio. La combinazione delle risposte identifica il gruppo di appartenenza e permette di stimare una distribuzione sulle classi. Combinando più ferns si ottiene una previsione complessiva. La struttura piatta rende rapida la valutazione, per esempio nel riconoscimento di immagini.
+
+##### Modello probabilistico delle random ferns
+Per riconoscere un *keypoint* consideriamo una *patch*, cioè una piccola regione dell'immagine centrata sul punto. A ciascun keypoint di riferimento associamo una classe $c$; riconoscere il punto in una nuova immagine significa assegnare la sua patch alla classe più probabile. Per descrivere la patch scegliamo casualmente coppie di posizioni e confrontiamo le intensità dei pixel. Il test $j$ restituisce: $$f_j=\mathbf 1_{\{I(p_{j,1})<I(p_{j,2})\}}$$
+Qui $I(p)$ è l'intensità alla posizione $p$ nella patch. Le coppie di posizioni vengono fissate e riusate su tutte le patch.
+
+Indichiamo con $\mathbf f=(f_1,\ldots,f_N)$ gli esiti dei test. Per il teorema di Bayes: $$P(c\mid\mathbf f)=\frac{P(\mathbf f\mid c)P(c)}{P(\mathbf f)}$$
+Scegliamo la classe che massimizza la probabilità a posteriori. Il denominatore è uguale per tutte le classi e, se le probabilità a priori $P(c)$ sono uniformi, basta massimizzare $P(\mathbf f\mid c)$. Stimare direttamente questa distribuzione richiederebbe di considerare $2^N$ configurazioni per classe.
+
+L'approccio *Semi-Naive Bayes* divide i test in $M$ ferns di $S$ test ciascuna. In una fern $F_k$ trattiamo gli $S$ esiti come un'unica configurazione binaria, senza assumere che i test siano indipendenti. Assumiamo invece che le ferns siano indipendenti *data la classe*. Indicando con $r_k$ la configurazione osservata nella fern $k$, otteniamo: $$P(\mathbf f\mid c)\approx\prod_{k=1}^{M}P(F_k=r_k\mid c),\qquad \widehat c=\operatorname*{arg\,max}_c P(c)\prod_{k=1}^{M}P(F_k=r_k\mid c)$$
+Basta così stimare una distribuzione su $2^S$ configurazioni per ogni fern e per ogni classe.
+
+Indichiamo con $N_{k,r,c}$ il numero di patch di training di classe $c$ che producono la configurazione $r$ nella fern $k$ e con $N_c$ il numero totale di patch della classe. La stima da conteggi è $N_{k,r,c}/N_c$. Una configurazione mai osservata avrebbe probabilità zero e annullerebbe il prodotto per quella classe. Con lo *smoothing additivo* aggiungiamo $\alpha>0$ al conteggio di ciascuna delle $2^S$ configurazioni: $$\widehat P(F_k=r\mid c)=\frac{N_{k,r,c}+\alpha}{N_c+2^S\alpha}$$
 
 #### Foreste randomizzate per raggruppare descrittori
 Nel riconoscimento di immagini si può rappresentare un'immagine mediante un istogramma di *parole visive*, cioè gruppi di descrittori locali come SIFT o risposte di banchi di filtri. Invece di costruire i gruppi con *k-means*, si possono usare le foglie di una foresta: due descrittori che raggiungono la stessa foglia di un albero appartengono allo stesso gruppo per quell'albero.

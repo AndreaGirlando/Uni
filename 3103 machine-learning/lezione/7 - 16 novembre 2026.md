@@ -72,3 +72,23 @@ Il primo termine favorisce un margine ampio; il secondo penalizza gli esempi per
 Con $w=(1,0)$ e $b=-1$, indicando con $x^{(1)}$ la prima coordinata del punto, otteniamo $f(x)=x^{(1)}-1$. La frontiera è la retta $x^{(1)}=1$ e le rette di margine sono $x^{(1)}=0$ e $x^{(1)}=2$. Consideriamo due punti di classe $+1$:
 - Per $x=(\tfrac32,0)$, il punteggio e il margine funzionale valgono $\tfrac12$. Il punto è classificato correttamente, ma non raggiunge la retta di margine della sua classe. Lo scarto minimo è $1-\tfrac12=\tfrac12$.
 - Per $x=(\tfrac12,0)$, il punteggio e il margine funzionale valgono $-\tfrac12$. Il punto è dal lato sbagliato della frontiera e lo scarto minimo è $1-(-\tfrac12)=\tfrac32$.
+
+### Formulazione duale delle SVM
+Riprendiamo il problema primale a margine morbido: minimizziamo $\tfrac12\lVert w\rVert^2+C\sum_{i=1}^N\xi_i$ imponendo $y_i f(x_i)-1+\xi_i\ge 0$ e $\xi_i\ge 0$. Associamo al primo vincolo il moltiplicatore di Lagrange $\alpha_i\ge 0$ e al secondo $\gamma_i\ge 0$. Il *Lagrangiano* è: $$\mathcal L(w,b,\xi,\alpha,\gamma)=\frac12\lVert w\rVert^2+C\sum_{i=1}^N\xi_i-\sum_{i=1}^N\alpha_i\bigl[y_i(\langle w,x_i\rangle+b)-1+\xi_i\bigr]-\sum_{i=1}^N\gamma_i\xi_i$$
+
+Per ottenere il duale minimizziamo il Lagrangiano rispetto a $w$, $b$ e $\xi$ a moltiplicatori fissati. La stazionarietà rispetto a queste variabili dà: $$w=\sum_{i=1}^N\alpha_i y_i x_i,\qquad \sum_{i=1}^N\alpha_i y_i=0,\qquad C-\alpha_i-\gamma_i=0$$
+L’ultima condizione, insieme a $\alpha_i,\gamma_i\ge 0$, equivale a $0\le\alpha_i\le C$. Sostituendo queste relazioni, i termini in $b$ e $\xi_i$ si annullano; il termine quadratico in $w$ e quello lineare in $w$ danno insieme $-\tfrac12\lVert w\rVert^2$. Rimane il *problema duale*: $$\begin{aligned}\max_{\alpha}\quad &\sum_{i=1}^N\alpha_i-\frac12\sum_{i=1}^N\sum_{j=1}^N\alpha_i\alpha_j y_i y_j\langle x_i,x_j\rangle\\ \text{con}\quad &\sum_{i=1}^N\alpha_i y_i=0,\qquad 0\le\alpha_i\le C,\qquad i=1,\ldots,N.\end{aligned}$$
+Nel duale le variabili sono gli $N$ moltiplicatori $\alpha_i$, uno per ciascun esempio di addestramento. Il primale è convesso e ammette punti che soddisfano strettamente i vincoli, per esempio $w=0$, $b=0$ e $\xi_i>1$ per tutti gli esempi. Perciò risolvere il duale permette di recuperare una soluzione ottima del primale.
+
+Dai moltiplicatori ottimali ricaviamo $w^\star=\sum_{i=1}^N\alpha_i^\star y_i x_i$. Contribuiscono soltanto gli esempi con $\alpha_i^\star>0$, detti *vettori di supporto*. Per ricavare $b^\star$ scegliamo un esempio con $0<\alpha_i^\star<C$. Per la *complementarità*, $\alpha_i^\star>0$ rende attivo il vincolo di margine e $\gamma_i^\star=C-\alpha_i^\star>0$ impone $\xi_i^\star=0$. Quindi $y_i f(x_i)=1$ e: $$b^\star=y_i-\langle w^\star,x_i\rangle$$
+Se non ci sono moltiplicatori strettamente tra $0$ e $C$, la stessa complementarità permette di ricavare un intervallo per $b$: imponiamo $y_i f(x_i)\ge 1$ quando $\alpha_i^\star=0$ e $y_i f(x_i)\le 1$ quando $\alpha_i^\star=C$, con $w=w^\star$. Possiamo scegliere un qualsiasi valore di $b$ che soddisfi queste condizioni.
+
+### Kernel trick
+Se un iperpiano nello spazio originale non descrive bene la separazione tra le classi, possiamo mappare ogni input $x$ in un nuovo vettore di feature $\phi(x)$. La SVM cerca ancora un iperpiano, ma nello spazio trasformato. Se $\phi$ è non lineare, la frontiera può essere non lineare nelle coordinate originali.
+
+Nel duale i dati compaiono soltanto attraverso i prodotti scalari tra coppie di esempi. Al posto di $\langle x_i,x_j\rangle$ vogliamo calcolare il prodotto scalare tra le feature trasformate. Se le feature trasformate sono molte, costruire e memorizzare $\phi(x)$ per ogni esempio può essere costoso. Il *kernel trick* consiste nel calcolare il prodotto scalare direttamente a partire dagli input originali, senza costruire i vettori $\phi(x)$: $$K(x,z)=\langle\phi(x),\phi(z)\rangle$$
+Sostituiamo quindi $\langle x_i,x_j\rangle$ con $K(x_i,x_j)$ nell’obiettivo duale. Anche la funzione di decisione si può calcolare senza esplicitare la mappa: $$f(x)=\sum_{i=1}^N\alpha_i^\star y_i K(x_i,x)+b^\star$$
+
+Consideriamo due input $x=(x_1,x_2)$ e $z=(z_1,z_2)$. Una mappa esplicita per il *kernel polinomiale di grado 2* è: $$\phi(x)=\bigl(x_1^2,\sqrt{2}\,x_1x_2,x_2^2,\sqrt{2}\,x_1,\sqrt{2}\,x_2,1\bigr)$$
+Applicando la stessa mappa a $z$ e moltiplicando le componenti corrispondenti otteniamo: $$\begin{aligned}\langle\phi(x),\phi(z)\rangle&=x_1^2z_1^2+2x_1x_2z_1z_2+x_2^2z_2^2+2x_1z_1+2x_2z_2+1\\ &=(x_1z_1+x_2z_2+1)^2=(x^\top z+1)^2.\end{aligned}$$
+Il kernel $K(x,z)=(x^\top z+1)^2$ dà quindi lo stesso risultato calcolando un prodotto scalare nello spazio originale, senza costruire le sei feature della mappa esplicita.
